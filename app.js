@@ -85,10 +85,10 @@ function authScreen(mode = "login") {
 }
 
 /* ---------- 박스 선택 (CrossFit 공식 지부 검색) ---------- */
-// crossfit.com 지도(Find a Gym)가 쓰는 공식 지부 목록. 매일 갱신돼요.
-const AFF_URL = "https://www.crossfit.com/wp-content/uploads/affiliates.json";
-let AFF = null, affState = "idle";
-// 한글 검색어 → 로마자 (예: 검단 → geomdan). 지부 이름이 영어라서 필요해요.
+// crossfit.com 지도(Find a Gym)에 나오는 공식 지부 전체를 앱 안에 등록해 둔 목록 (affiliates.json)
+const AFF_URL = "./affiliates.json";
+let AFF = null, AFF_DAY = "", affState = "idle";
+// 한글 검색어 → 로마자 (예: 강남 → gangnam). 지부 이름이 영어라서 필요해요.
 const RR_I = ["g","kk","n","d","tt","r","m","b","pp","s","ss","","j","jj","ch","k","t","p","h"];
 const RR_V = ["a","ae","ya","yae","eo","e","yeo","ye","o","wa","wae","oe","yo","u","wo","we","wi","yu","eu","ui","i"];
 const RR_F = ["","k","k","k","n","n","n","t","l","k","m","l","l","l","p","l","m","p","p","t","t","ng","t","t","k","t","p","t"];
@@ -96,13 +96,11 @@ const roman = s => [...s].map(ch => { const c = ch.charCodeAt(0) - 0xAC00; if (c
 const norm = s => String(s || "").toLowerCase().replace(/crossfit|크로스핏|cf\b/g, "").replace(/[^a-z0-9가-힣]/g, "");
 async function loadAffiliates() {
   if (AFF || affState === "loading") return; affState = "loading";
-  try { const c = JSON.parse(localStorage.getItem("br_aff") || "null"); if (c && c.day === dkey(new Date())) { AFF = c.list; affState = "ok"; return; } } catch (e) {}
   try {
-    const r = await fetch(AFF_URL); const j = await r.json();
-    AFF = j.features.map(f => { const p = f.properties; return { id: p.id, name: p.name, city: p.city || "", state: p.state || "", addr: p.address || "", cc: p.country_code, country: p.country || p.country_code, slug: p.slug || "" }; });
+    const j = await (await fetch(AFF_URL)).json();
+    AFF = j.list; AFF_DAY = j.updated || "";
     AFF.forEach(a => a.key = norm(a.name + " " + a.city + " " + a.state + " " + a.addr));
     affState = "ok";
-    try { localStorage.setItem("br_aff", JSON.stringify({ day: dkey(new Date()), list: AFF })); } catch (e) {}
   } catch (e) { console.error("공식 지부 목록 불러오기 실패", e); affState = "err"; }
   if (!S.box) boxScreen();
 }
@@ -128,7 +126,7 @@ function boxScreen() {
   const res = searchAff(S.q);
   const inApp = id => S.boxes.find(b => b.id === "cf" + id);
   const row = a => { const b = inApp(a.id); return `<li><button data-aff="${esc(a.id)}"><span class="bi">${ini(String(a.name).replace(/^crossfit\s*/i, ""))}</span><span><b>${esc(a.name)}</b> <span class="ver" title="CrossFit 공식 지부">✓</span><br><small>${esc([a.city, a.cc === "KR" ? "" : a.country].filter(Boolean).join(" · "))}${b ? " · BOX RIVAL 활동 중" : ""}</small></span><span class="go">가입 →</span></button></li>`; };
-  const status = affState === "loading" || affState === "idle" ? '<li class="emptyc">crossfit.com 공식 지부 목록을 불러오는 중…</li>'
+  const status = affState === "loading" || affState === "idle" ? '<li class="emptyc">공식 지부 목록을 불러오는 중…</li>'
     : affState === "err" ? '<li class="emptyc">공식 지부 목록을 불러오지 못했어요.<br><button class="btn ghost" id="retry" style="margin-top:12px">다시 시도</button></li>'
     : !S.q.trim() ? `<li class="emptyc">박스 이름이나 지역을 입력해 보세요.<br>예: 검단, 강남, Rocksteady<br><small>전 세계 공식 지부 ${AFF.length.toLocaleString()}곳 · 한국 ${AFF.filter(a => a.cc === "KR").length}곳</small></li>`
     : res.length ? res.map(row).join("") : '<li class="emptyc">검색 결과가 없어요.<br>영어 이름(예: CrossFit Geomdan)으로도 찾아보세요.</li>';
@@ -138,7 +136,7 @@ function boxScreen() {
   <div class="search"><input id="q" placeholder="박스 이름이나 지역 (한글·영어)" value="${esc(S.q)}" aria-label="공식 지부 검색" autocomplete="off"></div>
   <ul class="boxes">${status}</ul>
   ${active.length ? `<div class="sec"><h3>BOX RIVAL에서 활동 중</h3></div><ul class="boxes">${active.map(b => `<li><button data-box="${esc(b.id)}"><span class="bi">${ini(String(b.name).replace(/^crossfit\s*/i, ""))}</span><span><b>${esc(b.name)}</b> <span class="ver" title="CrossFit 공식 지부">✓</span><br><small>${esc(b.city)}</small></span><span class="go">가입 →</span></button></li>`).join("")}</ul>` : ""}
-  <p class="note" style="margin-top:18px">지부 정보 출처: <a href="https://www.crossfit.com/map" target="_blank" rel="noopener" style="color:inherit">crossfit.com 공식 지부 지도</a></p>`;
+  <p class="note" style="margin-top:18px">지부 목록 출처: <a href="https://www.crossfit.com/map" target="_blank" rel="noopener" style="color:inherit">crossfit.com 공식 지부 지도</a>${AFF_DAY ? " · " + esc(AFF_DAY) + " 기준" : ""}</p>`;
   $("#q").oninput = e => { S.q = e.target.value; const p = e.target.selectionStart; boxScreen(); const n = $("#q"); n.focus(); n.setSelectionRange(p, p); };
   $("#retry") && ($("#retry").onclick = () => { affState = "idle"; boxScreen(); });
   document.querySelectorAll("[data-box]").forEach(b => b.onclick = () => joinDialog(S.boxes.find(x => x.id === b.dataset.box)));
