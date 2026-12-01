@@ -150,3 +150,68 @@ dialog::backdrop{background:#000b}
 .pick label{display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 6px;border-radius:12px;font-weight:700;color:var(--ink)}
 .pick label:has(input:checked){background:var(--red2)}
 .pick .av{width:36px;height:36px;font-size:14px}
+
+/* ===== GAMES SEASON 테마: 연회색 안개 바탕 + 하프톤 + 블랙 압축체 + 시즌 블루 ===== */
+:root{--bg:light-dark(#eceeef,#0d1013);--card:light-dark(#ffffffd9,#161a1ee6);--ink:light-dark(#0c0d0e,#f2f3f4);
+--mut:light-dark(#5f6468,#9aa1a7);--line:light-dark(#d9dcde,#2a3036);--red:#1e9fe3;--red2:light-dark(#e2f1fb,#0f2a3a);--err:#e2231a;
+--hero:light-dark(#ffffffe6,#161a1ee6);--heroI:light-dark(#0c0d0e,#f2f3f4);--heroM:light-dark(#5f6468,#9aa1a7);--blue:#1e9fe3;--warm:#ff5a1f;--teal:#24424a}
+body{background:radial-gradient(60% 45% at 0% 0%,light-dark(#ffe4d6,#2a1508) 0,transparent 70%),radial-gradient(55% 50% at 100% 85%,light-dark(#dcecf3,#0c2230) 0,transparent 70%),var(--bg);background-attachment:fixed;font-family:"Noto Sans KR",system-ui,sans-serif}
+.bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.bgfx::before,.bgfx::after{content:"";position:absolute;inset:0}
+.bgfx::before{background:radial-gradient(circle,var(--warm) 1.15px,transparent 1.6px) 0 0/7px 7px;
+-webkit-mask:radial-gradient(42% 38% at 0% 0%,#000 0,#0008 45%,transparent 100%);mask:radial-gradient(42% 38% at 0% 0%,#000 0,#0008 45%,transparent 100%);opacity:.75}
+.bgfx::after{background:radial-gradient(circle,light-dark(var(--teal),#5d8a95) 1.2px,transparent 1.7px) 0 0/8px 8px;
+-webkit-mask:radial-gradient(30% 60% at 100% 55%,#000 0,#0007 45%,transparent 100%);mask:radial-gradient(30% 60% at 100% 55%,#000 0,#0007 45%,transparent 100%);opacity:.7}
+/* 로고 */
+.logo{display:flex;align-items:baseline;gap:8px;font-family:Anton,sans-serif;letter-spacing:0}
+.logo b{font-weight:400;font-size:27px;line-height:1}
+.logo span{font-family:Archivo,sans-serif;font-variation-settings:"wdth" 125;font-weight:900;font-size:12px;color:var(--blue);letter-spacing:.02em}
+/* 포스터형 워드마크 (로그인 화면) */
+.mark{margin:26px 0 6px;display:inline-grid;justify-items:stretch;max-width:100%}
+.mark b{font-family:Anton,sans-serif;font-weight:400;font-size:clamp(58px,17vw,104px);line-height:.9;letter-spacing:-.01em}
+.mk2{display:flex;align-items:center;gap:12px;margin-top:6px}
+.mk2>span:first-child{font-family:Archivo,sans-serif;font-variation-settings:"wdth" 100;font-weight:300;font-size:clamp(26px,7.5vw,44px);line-height:1;white-space:nowrap}
+.mk2 i{width:2px;align-self:stretch;background:var(--ink)}
+.mk2 .yr{font-family:Archivo,sans-serif;font-weight:300;font-size:clamp(13px,3.6vw,20px);line-height:.95;letter-spacing:.04em}
+.mark hr{border:0;border-top:2.5px solid var(--ink);margin:10px 0 6px;width:100%}
+.mark strong{font-family:Archivo,sans-serif;font-variation-settings:"wdth" 125;font-weight:900;font-size:clamp(34px,10vw,62px);line-height:1;color:var(--blue);letter-spacing:.01em}
+/* 제목 */
+.land h1{font-weight:900;letter-spacing:-.03em}.land h1 em{color:var(--blue)}
+.sec h3,.dh h3{font-family:Anton,"Noto Sans KR",sans-serif;font-weight:400;letter-spacing:.01em;font-size:24px}
+/* 카드·면 */
+.panel,.vs,.lb,.post,.clist,.boxes button,.emptyc,.chead,.msgs,.cbar,.chip,.flt,.tabs,.search input{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.panel,.vs,.lb,.post,.clist,.boxes button,.chip,.tabs,.flt{background:var(--card);border-color:var(--line)}
+.panel,.vs,.lb,.post,.clist,.boxes button{border-radius:6px}
+.tabs,.flt,.seg{border-radius:6px}.tabs button,.flt button,.seg button{border-radius:4px}
+.tabs button[aria-selected=true],.flt button[aria-pressed=true],.week button[aria-current=true]{background:var(--ink);color:var(--bg)}
+input,select,textarea{border-radius:6px;background:light-dark(#fff,#0f1215)}
+.btn{border-radius:6px;background:var(--blue);letter-spacing:.01em}
+.btn.ghost{background:transparent}
+.cta .btn{box-shadow:0 12px 26px -12px #1e9fe3cc}
+dialog{border-radius:10px}@media(max-width:600px){dialog{border-radius:14px 14px 0 0}}
+/* 오늘의 와드 = 시즌 이벤트 카드 (밝은 포스터형) */
+.hero{background:var(--hero);color:var(--heroI);border:1px solid var(--line);border-radius:6px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.hero::before{right:-40px;top:-40px;width:200px;height:200px;border:0;border-radius:0;
+background:radial-gradient(circle,var(--blue) 1.1px,transparent 1.6px) 0 0/7px 7px;-webkit-mask:radial-gradient(circle at 70% 30%,#000,transparent 65%);mask:radial-gradient(circle at 70% 30%,#000,transparent 65%);opacity:.55}
+.hero h2{font-size:clamp(46px,13vw,76px);line-height:.92;border-bottom:2.5px solid var(--heroI);padding-bottom:8px;margin-bottom:8px}
+.ev{color:var(--heroM)}.ev .pill{background:none;color:var(--blue);padding:0;font-family:Archivo,sans-serif;font-variation-settings:"wdth" 125;font-weight:900;font-size:15px;letter-spacing:.02em}
+.scheme{font-family:Archivo,sans-serif;font-weight:300;letter-spacing:.18em;text-transform:uppercase;font-size:14px;color:var(--heroI)}
+.mv{border-top:0}.mv li{border-bottom:1px solid var(--line)}
+.mv .num{color:var(--heroI)}.mv .ld{color:var(--blue)}
+.meta{color:var(--heroI)}.meta b{color:var(--mut)}
+.hfoot{color:var(--mut)}.hfoot button{background:var(--ink);color:var(--bg)}
+.hero.empty p{color:var(--mut)}
+/* 리더보드·라이벌 */
+.rk.p,.me-s .num,li.mine .sc,.week button.td:not([aria-current=true]) b{color:var(--blue)}
+.gap{background:var(--red2);color:var(--blue);border-radius:4px}
+.vs .lbl,.ev,.meta b,.boxes .go{letter-spacing:.08em}
+.boxes .bi{background:var(--ink);border-radius:4px}
+.ver{background:var(--blue)}
+.tg{border-radius:2px}
+.av{box-shadow:0 0 0 2px var(--card)}
+/* 메시지 */
+.msg.me .bub{background:var(--blue)}
+.chead{border-radius:6px 6px 0 0}.cbar{border-radius:0 0 6px 6px}
+.cbar input{border-radius:6px}.cbar .btn{border-radius:6px}
+.udot,.tabs .dot{background:var(--warm)}
+.toast{border-radius:6px}

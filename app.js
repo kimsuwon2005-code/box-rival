@@ -25,7 +25,7 @@ const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const fmtT = s => Math.floor(s / 60) + ":" + pad(s % 60);
 const parseT = t => { const m = String(t).trim().match(/^(\d{1,3})(?::(\d{1,2}))?$/); if (!m) return null; return m[2] == null ? +m[1] * 60 : +m[1] * 60 + +m[2]; };
 const boxIdOf = name => { let h = 2166136261; for (const c of name.trim().toLowerCase().replace(/\s+/g, "")) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return "b" + h.toString(36); };
-const COLS = ["#e2231a", "#2b6be0", "#0f9d6b", "#b5651d", "#7a3fd1", "#d1416f", "#127c8a", "#5b6170"];
+const COLS = ["#1e9fe3", "#ff5a1f", "#24424a", "#111214", "#e2231a", "#0f8f8a", "#5b6170", "#d9822b"];
 const avc = id => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLS[h % COLS.length]; };
 const ini = n => esc([...String(n || "?")][0].toUpperCase());
 const safeUrl = u => /^https:\/\//i.test(String(u || "")) ? String(u) : "";
@@ -56,6 +56,7 @@ $("#dlgX").onclick = () => $("#dlg").close();
 function authScreen(mode = "login") {
   $("#chip").hidden = true; $("#cta").hidden = true;
   $("#app").innerHTML = `<div class="auth">
+  <div class="mark" aria-label="BOX RIVAL League 2026 Season"><b>BoxRival</b><span class="mk2"><span>L E A G U E</span><i></i><span class="yr">20<br>26</span></span><hr><strong>SEASON</strong></div>
   <section class="land"><h1>우리 박스가<br><em>곧 나의 리그.</em></h1>
   <p>같은 박스 사람들과 같은 와드로 겨루고, 기록과 전략을 공유하세요.</p></section>
   <div class="tabs" role="tablist"><button role="tab" data-m="login" aria-selected="${mode === "login"}">로그인</button><button role="tab" data-m="join" aria-selected="${mode === "join"}">회원가입</button></div>
@@ -64,7 +65,7 @@ function authScreen(mode = "login") {
     <label>이메일<input name="email" type="email" required autocomplete="email"></label>
     <label>비밀번호<input name="pw" type="password" required minlength="6" autocomplete="${mode === "join" ? "new-password" : "current-password"}"></label>
     ${mode === "join" ? `<label>비밀번호 확인<input name="pw2" type="password" required minlength="6" autocomplete="new-password"></label>` : ""}
-    <p class="note" id="aerr" style="color:var(--red);margin:0"></p>
+    <p class="note" id="aerr" style="color:var(--err);margin:0"></p>
     <button class="btn" id="asub">${mode === "join" ? "가입하고 시작하기" : "로그인"}</button>
     ${mode === "login" ? `<button type="button" class="link" id="reset">비밀번호를 잊었어요</button>` : ""}
   </form></div>`;
@@ -517,7 +518,7 @@ function postDialog(prev) {
    ${w.tiebreak && t !== "load" ? `<label>타이브레이크 (분:초, 선택)<input name="tb" placeholder="${esc(w.tiebreak)}" value="${prev?.tb ? fmtT(prev.tb) : ""}"></label>` : ""}
    <label>전략 메모<textarea name="strategy" maxlength="600" placeholder="예: 땡스터 21개를 8-7-6으로 끊고, 풀업은 언브로큰 유지">${esc(prev?.strategy || "")}</textarea></label>
    <label>전략 영상 링크 (선택)<input name="video" type="url" placeholder="https://youtube.com/shorts/... 또는 인스타그램 링크" value="${esc(prev?.video || "")}"></label>
-   <p class="note" id="perr" style="color:var(--red);margin:0"></p>
+   <p class="note" id="perr" style="color:var(--err);margin:0"></p>
    <button class="btn" id="psub">리더보드에 올리기</button></form>`);
   const tog = (id, fn) => { const bs = document.querySelectorAll("#" + id + " button"); bs.forEach((b, i) => b.onclick = () => { bs.forEach((x, j) => x.setAttribute("aria-pressed", i === j)); fn(i); }); };
   tog("rxSeg", i => rx = i === 0);
