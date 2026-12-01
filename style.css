@@ -125,3 +125,4 @@ dialog::backdrop{background:#000b}
 .cf{display:flex;gap:8px}.cf input{min-height:44px}.cf .btn{min-height:44px;padding:0 16px;flex:none}
 #pf2 textarea{min-height:90px}
 #pf2 .flt{flex-wrap:wrap}
+.cats{overflow-x:auto;margin:-2px 0 12px;scrollbar-width:none}.cats .flt{width:max-content}.flt button{flex:none;white-space:nowrap}

@@ -321,7 +321,8 @@ function renderFeed() {
     <textarea id="ptext" maxlength="1000" placeholder="오늘 와드 어땠어요? 박스 멤버들과 이야기해 보세요.">${esc(S.draft)}</textarea>
     <button class="btn" id="psend">올리기</button>
   </form>
-  <div class="sec"><h3>박스 이야기</h3><div class="flt">${[["all", "전체"], ...CATS].map(([v, t]) => `<button data-c="${v}" aria-pressed="${S.cat === v}">${t}</button>`).join("")}</div></div>
+  <div class="sec"><h3>박스 이야기</h3></div>
+  <div class="cats"><div class="flt">${[["all", "전체"], ...CATS].map(([v, t]) => `<button data-c="${v}" aria-pressed="${S.cat === v}">${t}</button>`).join("")}</div></div>
   ${!S.postsLoaded ? '<div class="emptyc">불러오는 중…</div>' : list.length ? `<ul class="feed">${list.map(post).join("")}</ul>` : '<div class="emptyc">아직 글이 없어요.<br>박스 멤버들에게 첫 인사를 남겨 보세요.</div>'}`;
   bindTabs();
   const ta = $("#ptext"); ta.oninput = e => S.draft = e.target.value;
