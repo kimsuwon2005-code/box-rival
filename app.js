@@ -125,10 +125,10 @@ function boxScreen() {
   const active = S.boxes.filter(b => b.verified && b.affiliateId);
   const res = searchAff(S.q);
   const inApp = id => S.boxes.find(b => b.id === "cf" + id);
-  const row = a => { const b = inApp(a.id); return `<li><button data-aff="${esc(a.id)}"><span class="bi">${ini(String(a.name).replace(/^crossfit\s*/i, ""))}</span><span><b>${esc(a.name)}</b> <span class="ver" title="CrossFit 공식 지부">✓</span><br><small>${esc([a.city, a.cc === "KR" ? "" : a.country].filter(Boolean).join(" · "))}${b ? " · BOX RIVAL 활동 중" : ""}</small></span><span class="go">가입 →</span></button></li>`; };
+  const row = a => { const b = inApp(a.id); return `<li><button data-aff="${esc(a.id)}"><span class="bi">${ini(String(a.name).replace(/^crossfit\s*/i, ""))}</span><span><b>${esc(a.name)}</b> <span class="ver" title="CrossFit 공식 지부">✓</span><br><small>${esc(String(a.city).replace(/[,\s]+$/, ""))}${b ? " · BOX RIVAL 활동 중" : ""}</small></span><span class="go">가입 →</span></button></li>`; };
   const status = affState === "loading" || affState === "idle" ? '<li class="emptyc">공식 지부 목록을 불러오는 중…</li>'
     : affState === "err" ? '<li class="emptyc">공식 지부 목록을 불러오지 못했어요.<br><button class="btn ghost" id="retry" style="margin-top:12px">다시 시도</button></li>'
-    : !S.q.trim() ? `<li class="emptyc">박스 이름이나 지역을 입력해 보세요.<br>예: 검단, 강남, Rocksteady<br><small>전 세계 공식 지부 ${AFF.length.toLocaleString()}곳 · 한국 ${AFF.filter(a => a.cc === "KR").length}곳</small></li>`
+    : !S.q.trim() ? `<li class="emptyc">박스 이름이나 지역을 입력해 보세요.<br>예: 토라, 강남, 신당, Pitbull<br><small>등록된 국내 공식 지부 ${AFF.length.toLocaleString()}곳</small></li>`
     : res.length ? res.map(row).join("") : '<li class="emptyc">검색 결과가 없어요.<br>영어 이름(예: CrossFit Geomdan)으로도 찾아보세요.</li>';
   $("#app").innerHTML = `
   <section class="land"><h1>내 박스를<br><em>찾아 주세요.</em></h1>
