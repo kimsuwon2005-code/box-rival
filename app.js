@@ -84,41 +84,73 @@ function authScreen(mode = "login") {
   };
 }
 
-/* ---------- 박스 선택 ---------- */
+/* ---------- 박스 선택 (CrossFit 공식 지부 검색) ---------- */
+// crossfit.com 지도(Find a Gym)가 쓰는 공식 지부 목록. 매일 갱신돼요.
+const AFF_URL = "https://www.crossfit.com/wp-content/uploads/affiliates.json";
+let AFF = null, affState = "idle";
+// 한글 검색어 → 로마자 (예: 검단 → geomdan). 지부 이름이 영어라서 필요해요.
+const RR_I = ["g","kk","n","d","tt","r","m","b","pp","s","ss","","j","jj","ch","k","t","p","h"];
+const RR_V = ["a","ae","ya","yae","eo","e","yeo","ye","o","wa","wae","oe","yo","u","wo","we","wi","yu","eu","ui","i"];
+const RR_F = ["","k","k","k","n","n","n","t","l","k","m","l","l","l","p","l","m","p","p","t","t","ng","t","t","k","t","p","t"];
+const roman = s => [...s].map(ch => { const c = ch.charCodeAt(0) - 0xAC00; if (c < 0 || c > 11171) return ch; return RR_I[Math.floor(c / 588)] + RR_V[Math.floor((c % 588) / 28)] + RR_F[c % 28]; }).join("");
+const norm = s => String(s || "").toLowerCase().replace(/crossfit|크로스핏|cf\b/g, "").replace(/[^a-z0-9가-힣]/g, "");
+async function loadAffiliates() {
+  if (AFF || affState === "loading") return; affState = "loading";
+  try { const c = JSON.parse(localStorage.getItem("br_aff") || "null"); if (c && c.day === dkey(new Date())) { AFF = c.list; affState = "ok"; return; } } catch (e) {}
+  try {
+    const r = await fetch(AFF_URL); const j = await r.json();
+    AFF = j.features.map(f => { const p = f.properties; return { id: p.id, name: p.name, city: p.city || "", state: p.state || "", addr: p.address || "", cc: p.country_code, country: p.country || p.country_code, slug: p.slug || "" }; });
+    AFF.forEach(a => a.key = norm(a.name + " " + a.city + " " + a.state + " " + a.addr));
+    affState = "ok";
+    try { localStorage.setItem("br_aff", JSON.stringify({ day: dkey(new Date()), list: AFF })); } catch (e) {}
+  } catch (e) { console.error("공식 지부 목록 불러오기 실패", e); affState = "err"; }
+  if (!S.box) boxScreen();
+}
+function searchAff(q) {
+  if (!AFF) return [];
+  const raw = q.trim(); if (!raw) return [];
+  const clean = raw.replace(/크로스핏|crossfit/gi, " ");
+  const keys = [...new Set([norm(clean), norm(roman(clean))])].filter(Boolean);
+  if (!keys.length) return [];
+  const hit = AFF.filter(a => keys.some(k => a.key.includes(k) || norm(a.name).includes(k)));
+  hit.sort((a, b) => (b.cc === "KR") - (a.cc === "KR") || (norm(b.name).startsWith(keys[keys.length - 1]) - norm(a.name).startsWith(keys[keys.length - 1])) || a.name.localeCompare(b.name));
+  return hit.slice(0, 30);
+}
 function listenBoxes() {
   unBoxes && unBoxes();
   unBoxes = onSnapshot(collection(db, "boxes"), s => { S.boxes = s.docs.map(d => ({ id: d.id, ...d.data() })); if (!S.box) boxScreen(); }, e => toast(errText(e)));
 }
 function boxScreen() {
-  const q = S.q.trim().toLowerCase();
-  const list = S.boxes.filter(b => !q || (b.name + b.city).toLowerCase().includes(q));
+  loadAffiliates();
   const chip = $("#chip"); chip.hidden = false; chip.innerHTML = `<span>${esc(profile?.nick)}</span><button id="lo">로그아웃</button>`; $("#lo").onclick = () => signOut(auth);
   $("#cta").hidden = true;
+  const active = S.boxes.filter(b => b.verified && b.affiliateId);
+  const res = searchAff(S.q);
+  const inApp = id => S.boxes.find(b => b.id === "cf" + id);
+  const row = a => { const b = inApp(a.id); return `<li><button data-aff="${esc(a.id)}"><span class="bi">${ini(String(a.name).replace(/^crossfit\s*/i, ""))}</span><span><b>${esc(a.name)}</b> <span class="ver" title="CrossFit 공식 지부">✓</span><br><small>${esc([a.city, a.cc === "KR" ? "" : a.country].filter(Boolean).join(" · "))}${b ? " · BOX RIVAL 활동 중" : ""}</small></span><span class="go">가입 →</span></button></li>`; };
+  const status = affState === "loading" || affState === "idle" ? '<li class="emptyc">crossfit.com 공식 지부 목록을 불러오는 중…</li>'
+    : affState === "err" ? '<li class="emptyc">공식 지부 목록을 불러오지 못했어요.<br><button class="btn ghost" id="retry" style="margin-top:12px">다시 시도</button></li>'
+    : !S.q.trim() ? `<li class="emptyc">박스 이름이나 지역을 입력해 보세요.<br>예: 검단, 강남, Rocksteady<br><small>전 세계 공식 지부 ${AFF.length.toLocaleString()}곳 · 한국 ${AFF.filter(a => a.cc === "KR").length}곳</small></li>`
+    : res.length ? res.map(row).join("") : '<li class="emptyc">검색 결과가 없어요.<br>영어 이름(예: CrossFit Geomdan)으로도 찾아보세요.</li>';
   $("#app").innerHTML = `
-  <section class="land"><h1>내 박스를<br><em>골라 주세요.</em></h1>
-  <p>CrossFit 공식 지부 박스에 가입하면, 매일 AI가 짜 주는 같은 와드로 박스 멤버와 겨뤄요.</p></section>
-  <div class="search"><input id="q" placeholder="박스 이름이나 지역 검색" value="${esc(S.q)}" aria-label="박스 검색"></div>
-  <ul class="boxes">${list.map(b => `<li><button data-box="${esc(b.id)}"><span class="bi">${ini(String(b.name).replace(/^crossfit\s*/i, ""))}</span><span><b>${esc(b.name)}</b> ${b.verified ? '<span class="ver" title="공식 지부 인증">✓</span>' : ""}<br><small>${esc(b.city)}${b.verified ? "" : " · 인증 대기"}</small></span><span class="go">가입 →</span></button></li>`).join("") || '<li class="emptyc">아직 등록된 박스가 없어요.<br>아래에서 우리 박스를 등록해 주세요.</li>'}</ul>
-  <div class="sec"><h3>우리 박스 등록</h3></div>
-  <form class="f panel" id="newBox">
-    <label>박스 이름 (공식 지부명 그대로)<input name="name" required maxlength="40" placeholder="예: CrossFit 검단"></label>
-    <label>지역<input name="city" required maxlength="30" placeholder="예: 인천 서구"></label>
-    <label class="chk"><input type="checkbox" name="aff" required> CrossFit 공식 홈페이지 지부 찾기(Affiliate Map)에서 이 박스가 검색되는 걸 확인했어요</label>
-    <p class="note">관리자가 공식 지부인지 확인한 뒤 ✓ 인증 표시를 달아요.</p>
-    <button class="btn">등록하고 가입하기</button>
-  </form>`;
+  <section class="land"><h1>내 박스를<br><em>찾아 주세요.</em></h1>
+  <p>CrossFit 공식 홈페이지(crossfit.com)에 등록된 정식 지부만 가입할 수 있어요. 같은 박스 멤버와 매일 같은 와드로 겨뤄요.</p></section>
+  <div class="search"><input id="q" placeholder="박스 이름이나 지역 (한글·영어)" value="${esc(S.q)}" aria-label="공식 지부 검색" autocomplete="off"></div>
+  <ul class="boxes">${status}</ul>
+  ${active.length ? `<div class="sec"><h3>BOX RIVAL에서 활동 중</h3></div><ul class="boxes">${active.map(b => `<li><button data-box="${esc(b.id)}"><span class="bi">${ini(String(b.name).replace(/^crossfit\s*/i, ""))}</span><span><b>${esc(b.name)}</b> <span class="ver" title="CrossFit 공식 지부">✓</span><br><small>${esc(b.city)}</small></span><span class="go">가입 →</span></button></li>`).join("")}</ul>` : ""}
+  <p class="note" style="margin-top:18px">지부 정보 출처: <a href="https://www.crossfit.com/map" target="_blank" rel="noopener" style="color:inherit">crossfit.com 공식 지부 지도</a></p>`;
   $("#q").oninput = e => { S.q = e.target.value; const p = e.target.selectionStart; boxScreen(); const n = $("#q"); n.focus(); n.setSelectionRange(p, p); };
+  $("#retry") && ($("#retry").onclick = () => { affState = "idle"; boxScreen(); });
   document.querySelectorAll("[data-box]").forEach(b => b.onclick = () => joinDialog(S.boxes.find(x => x.id === b.dataset.box)));
-  $("#newBox").onsubmit = async e => {
-    e.preventDefault(); const f = e.target; const name = f.name.value.trim(), city = f.city.value.trim();
-    const id = boxIdOf(name); const ex = S.boxes.find(b => b.id === id);
-    if (ex) { toast("이미 등록된 박스예요"); return joinDialog(ex); }
-    const b = { name, city, verified: false, createdAt: serverTimestamp(), createdBy: me.uid };
-    try { await setDoc(doc(db, "boxes", id), b); joinDialog({ id, ...b }); } catch (x) { toast("등록하지 못했어요 · " + errText(x)); }
-  };
+  document.querySelectorAll("[data-aff]").forEach(b => b.onclick = () => {
+    const a = AFF.find(x => String(x.id) === b.dataset.aff); const ex = inApp(a.id);
+    joinDialog(ex || { id: "cf" + a.id, name: a.name, city: [a.city, a.state].filter(Boolean).join(", "), addr: a.addr, affiliateId: a.id, slug: a.slug, isNew: true });
+  });
 }
 function joinDialog(b) {
-  dialog(b.name, `<form class="f" id="jf"><p class="note" style="margin-top:0">${esc(profile?.nick)} 님으로 가입해요. 평소 수행 기준을 골라 주세요.</p>
+  const link = b.slug ? `https://www.crossfit.com${b.slug}` : "";
+  dialog(b.name, `<form class="f" id="jf"><p class="note" style="margin-top:0">✓ CrossFit 공식 지부 · ${esc(b.city || "")}${b.addr ? "<br>" + esc(b.addr) : ""}${link ? `<br><a href="${esc(link)}" target="_blank" rel="noopener" style="color:inherit">crossfit.com에서 보기</a>` : ""}</p>
+  <p class="note" style="margin:0">${esc(profile?.nick)} 님으로 가입해요. 평소 수행 기준을 골라 주세요.</p>
   <div class="seg" id="lvSeg"><button type="button" aria-pressed="${profile?.lv !== "sc"}">Rx</button><button type="button" aria-pressed="${profile?.lv === "sc"}">Scaled</button></div>
   <button class="btn">가입하기</button></form>`);
   let lv = profile?.lv === "sc" ? "sc" : "rx"; const bs = document.querySelectorAll("#lvSeg button");
@@ -126,6 +158,7 @@ function joinDialog(b) {
   $("#jf").onsubmit = async e => {
     e.preventDefault();
     try {
+      if (b.isNew && !(await getDoc(doc(db, "boxes", b.id))).exists()) await setDoc(doc(db, "boxes", b.id), { name: b.name, city: b.city, addr: b.addr || "", slug: b.slug || "", affiliateId: b.affiliateId, verified: true, source: "crossfit.com", createdBy: me.uid, createdAt: serverTimestamp() });
       await setDoc(doc(db, "boxes", b.id, "members", me.uid), { nick: profile.nick, lv, joinedAt: serverTimestamp() });
       profile = { ...profile, box: b.id, lv };
       await setDoc(doc(db, "users", me.uid), profile);
