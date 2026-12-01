@@ -11,3 +11,6 @@ export const firebaseConfig = {
 
 // Firebase AI Logic으로 부를 Gemini 모델 (앞에서부터 시도, 안 되면 다음 모델)
 export const GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+
+// App Check(Fraud Defense / reCAPTCHA) 사이트 키 — 공개 키라 코드에 넣어도 돼요
+export const RECAPTCHA_SITE_KEY = "6LfPrTsuAAAAAIb5-eVbbWoI7C0ehL0LDq0N6-zX";

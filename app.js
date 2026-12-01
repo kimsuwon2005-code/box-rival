@@ -5,9 +5,12 @@ import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWith
 import { getFirestore, doc, getDoc, setDoc, collection, query, where, onSnapshot, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-ai.js";
-import { firebaseConfig, GEMINI_MODELS } from "./firebase-config.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app-check.js";
+import { firebaseConfig, GEMINI_MODELS, RECAPTCHA_SITE_KEY } from "./firebase-config.js";
 
 const fbApp = initializeApp(firebaseConfig);
+// App Check: Gemini(AI Logic)는 이 앱에서 온 요청만 받도록 보호돼 있어요
+try { initializeAppCheck(fbApp, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn("App Check 초기화 실패", e); }
 const auth = getAuth(fbApp);
 const db = getFirestore(fbApp);
 let ai = null;
