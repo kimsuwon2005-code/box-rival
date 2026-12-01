@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMember(boxId) {
+      return signedIn() && exists(/databases/$(database)/documents/boxes/$(boxId)/members/$(request.auth.uid));
+    }
+
+    // 회원 정보: 본인만 조회·저장
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // 박스: 로그인한 사람은 조회, 새 박스는 '인증 대기' 상태로만 등록 가능
+    // (✓ 공식 지부 인증은 관리자가 Firebase 콘솔에서 verified 값을 true로 변경)
+    match /boxes/{boxId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.verified == false;
+
+      // 멤버: 본인 가입 정보만 작성
+      match /members/{uid} {
+        allow read: if signedIn();
+        allow write: if signedIn() && request.auth.uid == uid;
+      }
+
+      // 오늘의 와드: 박스 멤버만 생성·수정
+      match /wods/{date} {
+        allow read: if signedIn();
+        allow create, update: if isMember(boxId);
+      }
+
+      // 기록: 박스 멤버만, 자기 기록만 작성·수정·삭제
+      match /scores/{scoreId} {
+        allow read: if signedIn();
+        allow create, update: if isMember(boxId)
+          && request.resource.data.uid == request.auth.uid
+          && scoreId == request.resource.data.date + '_' + request.auth.uid;
+        allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      }
+    }
+  }
+}
