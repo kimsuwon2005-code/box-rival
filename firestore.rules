@@ -66,5 +66,31 @@ service cloud.firestore {
         }
       }
     }
+
+    // 메시지(DM·단체방): 대화 참여자만 읽고 쓰기, 같은 박스 멤버만 방을 만들 수 있음
+    match /chats/{chatId} {
+      allow read: if signedIn() && (resource == null || request.auth.uid in resource.data.members);
+      allow create: if signedIn()
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.members.size() >= 2
+        && request.resource.data.members.size() <= 30
+        && isMember(request.resource.data.box);
+      allow update: if signedIn() && request.auth.uid in resource.data.members
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last', 'updatedAt', 'reads'])
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+                && !(request.auth.uid in request.resource.data.members)
+                && resource.data.members.hasAll(request.resource.data.members)
+                && request.resource.data.members.size() == resource.data.members.size() - 1));
+
+      match /msgs/{msgId} {
+        allow read: if signedIn() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+        allow create: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 1000;
+      }
+    }
   }
 }

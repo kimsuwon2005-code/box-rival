@@ -42,8 +42,8 @@ const errText = e => ERR[e?.code] || (e?.code ? "오류: " + e.code : "오류가
 let me = null;          // Firebase 사용자
 let profile = null;     // users/{uid}
 let pendingNick = "";  // 회원가입 때 입력한 닉네임
-const S = { box: null, boxes: [], date: new Date(), wod: null, wodLoaded: false, scores: [], members: [], open: null, gen: false, flt: "all", q: "", tab: "wod", posts: [], postsLoaded: false, openPost: null, comments: [], cat: "all", draft: "", dcat: "free", cdraft: "" };
-let unComments = null;
+const S = { box: null, boxes: [], date: new Date(), wod: null, wodLoaded: false, scores: [], members: [], open: null, gen: false, flt: "all", q: "", tab: "wod", posts: [], postsLoaded: false, openPost: null, comments: [], cat: "all", draft: "", dcat: "free", cdraft: "", chats: [], chat: null, msgs: [], mdraft: "" };
+let unComments = null, unChats = null, unMsgs = null;
 let unsub = [];
 const off = () => { unsub.forEach(f => f && f()); unsub = []; };
 let unWod = null, unScores = null, unBoxes = null;
@@ -173,6 +173,8 @@ function enterBox(id) {
   unsub.push(onSnapshot(doc(db, "boxes", id), d => { S.box = d.exists() ? { id, ...d.data() } : { id, name: "박스", city: "" }; render(); }, e => toast(errText(e))));
   unsub.push(onSnapshot(collection(db, "boxes", id, "members"), s => { S.members = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }));
   S.posts = []; S.postsLoaded = false; S.openPost = null;
+  unChats && unChats(); S.chats = []; closeChat();
+  unChats = onSnapshot(query(collection(db, "chats"), where("members", "array-contains", me.uid)), q => { S.chats = q.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.box === id).sort((a, b) => tms(b.updatedAt) - tms(a.updatedAt)); render(); }, e => console.warn("chats", e));
   unsub.push(onSnapshot(query(collection(db, "boxes", id, "posts"), orderBy("at", "desc"), limit(60)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.postsLoaded = true; if (S.tab === "feed") render(); }, e => { S.postsLoaded = true; toast(errText(e)); }));
   subDay();
 }
@@ -183,7 +185,7 @@ function subDay() {
   unScores = onSnapshot(query(collection(db, "boxes", S.boxId, "scores"), where("date", "==", k)), s => { S.scores = s.docs.map(d => d.data()); render(); }, e => toast(errText(e)));
 }
 function leaveBox() {
-  off(); unComments && unComments(); unComments = null; S.tab = "wod"; unWod && unWod(); unScores && unScores(); S.box = null; S.boxId = null;
+  off(); unComments && unComments(); unComments = null; unChats && unChats(); unChats = null; closeChat(); S.tab = "wod"; unWod && unWod(); unScores && unScores(); S.box = null; S.boxId = null;
   profile = { ...profile, box: null }; setDoc(doc(db, "users", me.uid), profile).catch(() => {});
   listenBoxes(); boxScreen();
 }
@@ -239,6 +241,7 @@ function render() {
     $("#mOut").onclick = () => { $("#dlg").close(); signOut(auth); };
   };
   if (S.tab === "feed") return renderFeed();
+  if (S.tab === "chat") return renderChat();
   const w = S.wod;
   const all = S.scores.filter(s => s.type === w?.type).sort((a, c) => rankKey(a) - rankKey(c));
   const myI = all.findIndex(s => s.uid === me.uid), mine = all[myI];
@@ -288,10 +291,11 @@ function ago(ts) {
   const d = new Date(t); return (d.getMonth() + 1) + "월 " + d.getDate() + "일";
 }
 function tabsHTML() {
-  return `<div class="tabs" role="tablist" style="margin:0 0 12px"><button role="tab" data-t="wod" aria-selected="${S.tab === "wod"}">오늘의 와드</button><button role="tab" data-t="feed" aria-selected="${S.tab === "feed"}">박스 커뮤니티</button></div>`;
+  const unread = S.chats.filter(isUnread).length;
+  return `<div class="tabs" role="tablist" style="margin:0 0 12px"><button role="tab" data-t="wod" aria-selected="${S.tab === "wod"}">와드</button><button role="tab" data-t="feed" aria-selected="${S.tab === "feed"}">커뮤니티</button><button role="tab" data-t="chat" aria-selected="${S.tab === "chat"}">메시지${unread ? ` <span class="dot">${unread}</span>` : ""}</button></div>`;
 }
 function bindTabs() {
-  document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (S.tab === b.dataset.t) return; S.tab = b.dataset.t; closePost(); render(); window.scrollTo(0, 0); });
+  document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (S.tab === b.dataset.t) return; S.tab = b.dataset.t; closePost(); if (S.tab !== "chat") closeChat(); render(); window.scrollTo(0, 0); });
 }
 function closePost() { unComments && unComments(); unComments = null; S.openPost = null; S.comments = []; S.cdraft = ""; }
 function openPost(id) {
@@ -306,7 +310,7 @@ function renderFeed() {
   const post = p => {
     const liked = (p.likes || []).includes(me.uid), open = S.openPost === p.id, mine = p.uid === me.uid;
     return `<li class="post${mine ? " mine" : ""}">
-      <div class="ph"><span class="av" style="background:${avc(p.uid)}">${ini(p.nick)}</span><span class="who"><b>${esc(p.nick)}${mine ? " (나)" : ""}</b><small><span class="tg s">${esc(catName(p.cat))}</span>${esc(ago(p.at))}</small></span>${mine ? `<button class="pdel" data-del="${esc(p.id)}" aria-label="글 삭제">삭제</button>` : ""}</div>
+      <div class="ph"><span class="av${mine ? "" : " tap"}" style="background:${avc(p.uid)}" ${mine ? "" : `data-dm="${esc(p.uid)}" role="button" tabindex="0" title="${esc(p.nick)}님에게 메시지"`}>${ini(p.nick)}</span><span class="who"><b>${esc(p.nick)}${mine ? " (나)" : ""}</b><small><span class="tg s">${esc(catName(p.cat))}</span>${esc(ago(p.at))}</small></span>${mine ? `<button class="pdel" data-del="${esc(p.id)}" aria-label="글 삭제">삭제</button>` : ""}</div>
       <p class="pt">${esc(p.text)}</p>
       <div class="pa"><button data-like="${esc(p.id)}" aria-pressed="${liked}">${liked ? "♥" : "♡"} ${(p.likes || []).length}</button><button data-open="${esc(p.id)}" aria-expanded="${open}">댓글 ${p.cc || 0}</button></div>
       ${open ? `<div class="cm"><ul>${S.comments.map(c => `<li><b>${esc(c.nick)}</b> ${esc(c.text)} <small>${esc(ago(c.at))}</small>${c.uid === me.uid ? ` <button class="cdel" data-cdel="${esc(c.id)}">삭제</button>` : ""}</li>`).join("") || '<li class="note">첫 댓글을 남겨 보세요.</li>'}</ul>
@@ -346,6 +350,7 @@ function renderFeed() {
   document.querySelectorAll("[data-cdel]").forEach(x => x.onclick = async () => {
     try { await deleteDoc(doc(db, "boxes", S.boxId, "posts", S.openPost, "comments", x.dataset.cdel)); await updateDoc(doc(db, "boxes", S.boxId, "posts", S.openPost), { cc: increment(-1) }); } catch (e) { toast(errText(e)); }
   });
+  document.querySelectorAll("[data-dm]").forEach(x => x.onclick = () => openDM(x.dataset.dm));
   const cf = $("#cf");
   if (cf) {
     $("#cin").oninput = e => S.cdraft = e.target.value;
@@ -356,6 +361,102 @@ function renderFeed() {
     };
   }
   if (active) { const el = document.getElementById(active); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
+}
+
+/* ---------- 메시지 (DM · 단체방, 같은 박스 멤버끼리) ---------- */
+const tms = t => t?.toMillis ? t.toMillis() : (typeof t === "number" ? t : 0);
+const isUnread = c => c.last && c.last.uid !== me.uid && tms(c.last.at) > tms((c.reads || {})[me.uid]);
+const nickOf = uid => (S.members.find(m => m.id === uid) || {}).nick;
+function chatTitle(c) {
+  if (c.type === "group" && c.title) return c.title;
+  const others = c.members.filter(u => u !== me.uid).map(u => nickOf(u) || (c.names || {})[u] || "멤버");
+  return others.join(", ") || "나와의 대화";
+}
+function closeChat() { unMsgs && unMsgs(); unMsgs = null; S.chat = null; S.msgs = []; }
+function openChat(id) {
+  closeChat(); S.chat = id; S.tab = "chat";
+  unMsgs = onSnapshot(query(collection(db, "chats", id, "msgs"), orderBy("at", "asc"), limit(300)), q => {
+    S.msgs = q.docs.map(d => ({ id: d.id, ...d.data() })); render(); markRead();
+  }, e => toast(errText(e)));
+  render();
+}
+let readTimer = null;
+function markRead() {
+  const c = S.chats.find(x => x.id === S.chat); if (!c || !isUnread(c)) return;
+  clearTimeout(readTimer); readTimer = setTimeout(() => updateDoc(doc(db, "chats", c.id), { ["reads." + me.uid]: serverTimestamp() }).catch(() => {}), 400);
+}
+async function openDM(uid) {
+  const id = "dm_" + S.boxId + "_" + [me.uid, uid].sort().join("_");
+  try {
+    const d = await getDoc(doc(db, "chats", id));
+    if (!d.exists()) await setDoc(doc(db, "chats", id), { box: S.boxId, type: "dm", members: [me.uid, uid].sort(), names: { [me.uid]: profile.nick, [uid]: nickOf(uid) || "멤버" }, createdBy: me.uid, title: "", last: null, reads: {}, updatedAt: serverTimestamp() });
+    openChat(id);
+  } catch (e) { toast("대화를 열지 못했어요 · " + errText(e)); }
+}
+function newChatDialog() {
+  const others = S.members.filter(m => m.id !== me.uid);
+  if (!others.length) { toast("아직 대화할 박스 멤버가 없어요"); return; }
+  dialog("새 메시지", `<form class="f" id="ncf"><p class="note" style="margin:0">한 명을 고르면 1:1 대화, 여러 명을 고르면 단체방이 만들어져요.</p>
+    <ul class="pick">${others.map(m => `<li><label class="chk"><input type="checkbox" value="${esc(m.id)}"><span class="av" style="background:${avc(m.id)}">${ini(m.nick)}</span><span>${esc(m.nick)}</span></label></li>`).join("")}</ul>
+    <label id="gtl" hidden>단체방 이름 (선택)<input name="title" maxlength="30" placeholder="예: 새벽반 6시"></label>
+    <button class="btn" id="ncgo" disabled>대화 시작</button></form>`);
+  const boxes = [...document.querySelectorAll("#ncf input[type=checkbox]")];
+  const upd = () => { const n = boxes.filter(b => b.checked).length; $("#ncgo").disabled = !n; $("#gtl").hidden = n < 2; $("#ncgo").textContent = n > 1 ? `단체방 만들기 (${n + 1}명)` : "대화 시작"; };
+  boxes.forEach(b => b.onchange = upd);
+  $("#ncf").onsubmit = async e => {
+    e.preventDefault(); const sel = boxes.filter(b => b.checked).map(b => b.value);
+    if (sel.length === 1) { $("#dlg").close(); return openDM(sel[0]); }
+    const members = [me.uid, ...sel], names = Object.fromEntries(members.map(u => [u, u === me.uid ? profile.nick : (nickOf(u) || "멤버")]));
+    try {
+      const ref = await addDoc(collection(db, "chats"), { box: S.boxId, type: "group", members, names, createdBy: me.uid, title: e.target.title.value.trim(), last: { uid: me.uid, text: `${profile.nick}님이 단체방을 만들었어요`, at: serverTimestamp() }, reads: {}, updatedAt: serverTimestamp() });
+      $("#dlg").close(); openChat(ref.id);
+    } catch (x) { toast("단체방을 만들지 못했어요 · " + errText(x)); }
+  };
+}
+function renderChat() {
+  $("#cta").hidden = true;
+  const active = document.activeElement?.id;
+  if (!S.chat) {
+    $("#app").innerHTML = `${tabsHTML()}
+    <div class="sec" style="margin-top:6px"><h3>메시지</h3><button class="btn" id="newc" style="min-height:42px;padding:0 16px">＋ 새 메시지</button></div>
+    ${S.chats.length ? `<ul class="clist">${S.chats.map(c => { const un = isUnread(c), g = c.type === "group"; const other = c.members.find(u => u !== me.uid) || me.uid;
+      return `<li><button data-chat="${esc(c.id)}"><span class="av${g ? " grp" : ""}" style="background:${g ? "var(--hero)" : avc(other)}">${g ? c.members.length : ini(chatTitle(c))}</span>
+      <span class="who"><b>${esc(chatTitle(c))}</b><small class="${un ? "un" : ""}">${esc(c.last ? c.last.text : "대화를 시작해 보세요")}</small></span>
+      <span class="ct">${c.last ? esc(ago(c.last.at)) : ""}${un ? '<i class="udot"></i>' : ""}</span></button></li>`; }).join("")}</ul>`
+      : '<div class="emptyc">아직 대화가 없어요.<br>박스 멤버에게 먼저 말을 걸어 보세요.<br><small>커뮤니티 글쓴이의 프로필을 눌러도 대화할 수 있어요.</small></div>'}`;
+    bindTabs(); $("#newc").onclick = newChatDialog;
+    document.querySelectorAll("[data-chat]").forEach(b => b.onclick = () => openChat(b.dataset.chat));
+    return;
+  }
+  const c = S.chats.find(x => x.id === S.chat);
+  if (!c) { $("#app").innerHTML = `${tabsHTML()}<div class="emptyc">대화를 불러오는 중…</div>`; bindTabs(); return; }
+  const g = c.type === "group";
+  let lastDay = "";
+  const bubbles = S.msgs.map(m => {
+    const mine = m.uid === me.uid, t = tms(m.at) || Date.now(), d = new Date(t), day = dkey(d);
+    const sep = day !== lastDay ? `<li class="day">${d.getMonth() + 1}월 ${d.getDate()}일</li>` : ""; lastDay = day;
+    return sep + `<li class="msg${mine ? " me" : ""}">${!mine && g ? `<small>${esc(m.nick)}</small>` : ""}<span class="bub">${esc(m.text)}</span><time>${pad(d.getHours())}:${pad(d.getMinutes())}</time></li>`;
+  }).join("");
+  $("#app").innerHTML = `${tabsHTML()}
+  <div class="chead"><button class="x" id="cback" aria-label="목록으로">←</button><div class="who"><b>${esc(chatTitle(c))}</b><small>${g ? `단체방 · ${c.members.length}명` : "1:1 대화"}</small></div>${g ? '<button class="pdel" id="cleave">나가기</button>' : ""}</div>
+  <ul class="msgs" id="msgs">${bubbles || '<li class="note" style="text-align:center">첫 메시지를 보내 보세요</li>'}</ul>
+  <form class="cbar" id="mf"><input id="min" maxlength="1000" placeholder="메시지 보내기" value="${esc(S.mdraft)}" autocomplete="off"><button class="btn" aria-label="보내기">보내기</button></form>`;
+  bindTabs();
+  $("#cback").onclick = () => { closeChat(); render(); };
+  $("#cleave") && ($("#cleave").onclick = () => {
+    dialog("단체방 나가기", `<div class="f"><p style="margin:0">이 단체방에서 나갈까요?</p><button class="btn" id="lvok">나가기</button></div>`);
+    $("#lvok").onclick = async () => { try { await updateDoc(doc(db, "chats", c.id), { members: c.members.filter(u => u !== me.uid) }); $("#dlg").close(); closeChat(); render(); toast("단체방에서 나왔어요"); } catch (e) { toast(errText(e)); } };
+  });
+  $("#min").oninput = e => S.mdraft = e.target.value;
+  $("#mf").onsubmit = async e => {
+    e.preventDefault(); const text = S.mdraft.trim(); if (!text) return; S.mdraft = "";
+    try {
+      await addDoc(collection(db, "chats", c.id, "msgs"), { uid: me.uid, nick: profile.nick, text, at: serverTimestamp() });
+      await updateDoc(doc(db, "chats", c.id), { last: { uid: me.uid, text: text.slice(0, 80), at: serverTimestamp() }, updatedAt: serverTimestamp(), ["reads." + me.uid]: serverTimestamp() });
+    } catch (x) { S.mdraft = text; toast("보내지 못했어요 · " + errText(x)); render(); }
+  };
+  const box = $("#msgs"); box.scrollTop = box.scrollHeight;
+  if (active === "min") $("#min").focus({ preventScroll: true });
 }
 
 /* ---------- AI 데일리 와드 (Firebase AI Logic → Gemini) ---------- */
@@ -438,7 +539,7 @@ function postDialog(prev) {
 
 /* ---------- 시작 ---------- */
 onAuthStateChanged(auth, async u => {
-  off(); unWod && unWod(); unScores && unScores(); unBoxes && unBoxes(); unBoxes = null;
+  off(); unChats && unChats(); unChats = null; closeChat(); S.tab = "wod"; unWod && unWod(); unScores && unScores(); unBoxes && unBoxes(); unBoxes = null;
   S.box = null; S.boxId = null; me = u;
   if (!u) { profile = null; return authScreen("login"); }
   $("#app").innerHTML = '<p class="note">불러오는 중…</p>';
