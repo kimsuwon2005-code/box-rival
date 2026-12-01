@@ -42,6 +42,29 @@ service cloud.firestore {
           && scoreId == request.resource.data.date + '_' + request.auth.uid;
         allow delete: if signedIn() && resource.data.uid == request.auth.uid;
       }
+
+      // 박스 커뮤니티: 같은 박스 멤버만 읽기·쓰기
+      match /posts/{postId} {
+        allow read: if isMember(boxId);
+        allow create: if isMember(boxId)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 1000;
+        // 본인 글은 수정 가능, 다른 멤버는 좋아요·댓글 수만 바꿀 수 있음
+        allow update: if isMember(boxId)
+          && (resource.data.uid == request.auth.uid
+              || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes', 'cc']));
+        allow delete: if isMember(boxId) && resource.data.uid == request.auth.uid;
+
+        match /comments/{commentId} {
+          allow read: if isMember(boxId);
+          allow create: if isMember(boxId)
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.text is string
+            && request.resource.data.text.size() <= 300;
+          allow delete: if isMember(boxId) && resource.data.uid == request.auth.uid;
+        }
+      }
     }
   }
 }

@@ -2,7 +2,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, collection, query, where, onSnapshot, serverTimestamp }
+import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, onSnapshot, serverTimestamp, arrayUnion, arrayRemove, increment }
   from "https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-ai.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app-check.js";
@@ -42,7 +42,8 @@ const errText = e => ERR[e?.code] || (e?.code ? "오류: " + e.code : "오류가
 let me = null;          // Firebase 사용자
 let profile = null;     // users/{uid}
 let pendingNick = "";  // 회원가입 때 입력한 닉네임
-const S = { box: null, boxes: [], date: new Date(), wod: null, wodLoaded: false, scores: [], members: [], open: null, gen: false, flt: "all", q: "" };
+const S = { box: null, boxes: [], date: new Date(), wod: null, wodLoaded: false, scores: [], members: [], open: null, gen: false, flt: "all", q: "", tab: "wod", posts: [], postsLoaded: false, openPost: null, comments: [], cat: "all", draft: "", dcat: "free", cdraft: "" };
+let unComments = null;
 let unsub = [];
 const off = () => { unsub.forEach(f => f && f()); unsub = []; };
 let unWod = null, unScores = null, unBoxes = null;
@@ -171,6 +172,8 @@ function enterBox(id) {
   S.boxId = id;
   unsub.push(onSnapshot(doc(db, "boxes", id), d => { S.box = d.exists() ? { id, ...d.data() } : { id, name: "박스", city: "" }; render(); }, e => toast(errText(e))));
   unsub.push(onSnapshot(collection(db, "boxes", id, "members"), s => { S.members = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }));
+  S.posts = []; S.postsLoaded = false; S.openPost = null;
+  unsub.push(onSnapshot(query(collection(db, "boxes", id, "posts"), orderBy("at", "desc"), limit(60)), q => { S.posts = q.docs.map(d => ({ id: d.id, ...d.data() })); S.postsLoaded = true; if (S.tab === "feed") render(); }, e => { S.postsLoaded = true; toast(errText(e)); }));
   subDay();
 }
 function subDay() {
@@ -180,7 +183,7 @@ function subDay() {
   unScores = onSnapshot(query(collection(db, "boxes", S.boxId, "scores"), where("date", "==", k)), s => { S.scores = s.docs.map(d => d.data()); render(); }, e => toast(errText(e)));
 }
 function leaveBox() {
-  off(); unWod && unWod(); unScores && unScores(); S.box = null; S.boxId = null;
+  off(); unComments && unComments(); unComments = null; S.tab = "wod"; unWod && unWod(); unScores && unScores(); S.box = null; S.boxId = null;
   profile = { ...profile, box: null }; setDoc(doc(db, "users", me.uid), profile).catch(() => {});
   listenBoxes(); boxScreen();
 }
@@ -235,12 +238,14 @@ function render() {
     $("#mBox").onclick = () => { $("#dlg").close(); leaveBox(); };
     $("#mOut").onclick = () => { $("#dlg").close(); signOut(auth); };
   };
+  if (S.tab === "feed") return renderFeed();
   const w = S.wod;
   const all = S.scores.filter(s => s.type === w?.type).sort((a, c) => rankKey(a) - rankKey(c));
   const myI = all.findIndex(s => s.uid === me.uid), mine = all[myI];
   const list = S.flt === "all" ? all : all.filter(s => S.flt === "rx" ? s.rx : !s.rx);
   $("#app").innerHTML = `
   ${b.verified ? "" : '<p class="banner">공식 지부 인증 대기 중인 박스예요. 기록은 그대로 올릴 수 있어요.</p>'}
+  ${tabsHTML()}
   ${weekHTML()}
   ${wodHTML(w, today)}
   ${vsHTML(all, mine, myI, b)}
@@ -254,6 +259,7 @@ function render() {
     <span class="sc">${esc(scoreText(s))}</span></button>
     ${S.open === s.uid ? `<div class="detail">${s.tb ? `<p class="note">타이브레이크 ${fmtT(s.tb)}</p>` : ""}${s.strategy ? `<p class="st">${esc(s.strategy)}</p>` : '<p class="note">전략 메모가 없어요.</p>'}${v ? `<p style="margin:10px 0 0"><a class="btn ghost" style="display:inline-grid;place-items:center;text-decoration:none" href="${esc(v)}" target="_blank" rel="noopener">▶ 전략 영상 보기</a></p>` : ""}</div>` : ""}</li>`;
     }).join("")}</ul>`}`;
+  bindTabs();
   document.querySelectorAll(".week button").forEach(x => x.onclick = () => { const [y, m, d] = x.dataset.d.split("-").map(Number); S.date = new Date(y, m - 1, d); subDay(); render(); });
   document.querySelectorAll(".flt button").forEach(x => x.onclick = () => { S.flt = x.dataset.f; render(); });
   $("#gen") && ($("#gen").onclick = () => genWod(false)); $("#regen") && ($("#regen").onclick = () => genWod(true));
@@ -270,6 +276,85 @@ function wodHTML(w, today) {
   <ul class="mv">${(w.movements || []).map(m => `<li><span class="num">${esc(m.reps)}</span><span class="nm">${esc(m.name)}</span><span class="ld">${esc(m.load)}</span></li>`).join("")}</ul>
   <div class="meta"><div><b>목표 자극</b>${esc(w.stimulus)}</div><div><b>스케일</b>${esc(w.scaling)}</div>${w.tiebreak ? `<div><b>타이브레이크</b>${esc(w.tiebreak)}</div>` : ""}</div>
   <div class="hfoot"><span>${w.by === "ai" ? "Gemini가 생성한 와드" : "기본 와드 (AI 연결 실패 시)"}</span>${today && w.createdBy === me.uid ? '<button id="regen">다시 생성</button>' : ""}</div></div>`;
+}
+
+/* ---------- 박스 커뮤니티 (같은 박스 멤버만) ---------- */
+const CATS = [["free", "자유"], ["review", "와드 후기"], ["qna", "질문"], ["notice", "모임·공지"]];
+const catName = c => (CATS.find(x => x[0] === c) || CATS[0])[1];
+function ago(ts) {
+  const t = ts?.toMillis ? ts.toMillis() : (typeof ts === "number" ? ts : Date.now());
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return "방금"; if (m < 60) return m + "분 전"; const h = Math.floor(m / 60); if (h < 24) return h + "시간 전";
+  const d = new Date(t); return (d.getMonth() + 1) + "월 " + d.getDate() + "일";
+}
+function tabsHTML() {
+  return `<div class="tabs" role="tablist" style="margin:0 0 12px"><button role="tab" data-t="wod" aria-selected="${S.tab === "wod"}">오늘의 와드</button><button role="tab" data-t="feed" aria-selected="${S.tab === "feed"}">박스 커뮤니티</button></div>`;
+}
+function bindTabs() {
+  document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (S.tab === b.dataset.t) return; S.tab = b.dataset.t; closePost(); render(); window.scrollTo(0, 0); });
+}
+function closePost() { unComments && unComments(); unComments = null; S.openPost = null; S.comments = []; S.cdraft = ""; }
+function openPost(id) {
+  closePost(); S.openPost = id;
+  unComments = onSnapshot(query(collection(db, "boxes", S.boxId, "posts", id, "comments"), orderBy("at", "asc"), limit(100)),
+    q => { S.comments = q.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => toast(errText(e)));
+}
+function renderFeed() {
+  $("#cta").hidden = true;
+  const b = S.box, list = S.cat === "all" ? S.posts : S.posts.filter(p => p.cat === S.cat);
+  const active = document.activeElement?.id, caret = document.activeElement?.selectionStart;
+  const post = p => {
+    const liked = (p.likes || []).includes(me.uid), open = S.openPost === p.id, mine = p.uid === me.uid;
+    return `<li class="post${mine ? " mine" : ""}">
+      <div class="ph"><span class="av" style="background:${avc(p.uid)}">${ini(p.nick)}</span><span class="who"><b>${esc(p.nick)}${mine ? " (나)" : ""}</b><small><span class="tg s">${esc(catName(p.cat))}</span>${esc(ago(p.at))}</small></span>${mine ? `<button class="pdel" data-del="${esc(p.id)}" aria-label="글 삭제">삭제</button>` : ""}</div>
+      <p class="pt">${esc(p.text)}</p>
+      <div class="pa"><button data-like="${esc(p.id)}" aria-pressed="${liked}">${liked ? "♥" : "♡"} ${(p.likes || []).length}</button><button data-open="${esc(p.id)}" aria-expanded="${open}">댓글 ${p.cc || 0}</button></div>
+      ${open ? `<div class="cm"><ul>${S.comments.map(c => `<li><b>${esc(c.nick)}</b> ${esc(c.text)} <small>${esc(ago(c.at))}</small>${c.uid === me.uid ? ` <button class="cdel" data-cdel="${esc(c.id)}">삭제</button>` : ""}</li>`).join("") || '<li class="note">첫 댓글을 남겨 보세요.</li>'}</ul>
+        <form class="cf" id="cf"><input id="cin" maxlength="300" placeholder="댓글 달기" value="${esc(S.cdraft)}" autocomplete="off"><button class="btn">등록</button></form></div>` : ""}
+    </li>`;
+  };
+  $("#app").innerHTML = `
+  ${tabsHTML()}
+  <form class="f panel" id="pf2">
+    <p class="note" style="margin:0">${esc(b.name)} 멤버 ${S.members.length}명만 볼 수 있어요</p>
+    <div class="flt" style="align-self:start">${CATS.map(([v, t]) => `<button type="button" data-dc="${v}" aria-pressed="${S.dcat === v}">${t}</button>`).join("")}</div>
+    <textarea id="ptext" maxlength="1000" placeholder="오늘 와드 어땠어요? 박스 멤버들과 이야기해 보세요.">${esc(S.draft)}</textarea>
+    <button class="btn" id="psend">올리기</button>
+  </form>
+  <div class="sec"><h3>박스 이야기</h3><div class="flt">${[["all", "전체"], ...CATS].map(([v, t]) => `<button data-c="${v}" aria-pressed="${S.cat === v}">${t}</button>`).join("")}</div></div>
+  ${!S.postsLoaded ? '<div class="emptyc">불러오는 중…</div>' : list.length ? `<ul class="feed">${list.map(post).join("")}</ul>` : '<div class="emptyc">아직 글이 없어요.<br>박스 멤버들에게 첫 인사를 남겨 보세요.</div>'}`;
+  bindTabs();
+  const ta = $("#ptext"); ta.oninput = e => S.draft = e.target.value;
+  document.querySelectorAll("[data-dc]").forEach(x => x.onclick = () => { S.dcat = x.dataset.dc; render(); });
+  document.querySelectorAll("[data-c]").forEach(x => x.onclick = () => { S.cat = x.dataset.c; render(); });
+  $("#pf2").onsubmit = async e => {
+    e.preventDefault(); const text = S.draft.trim(); if (!text) { toast("내용을 입력해 주세요"); return; }
+    const btn = $("#psend"); btn.disabled = true;
+    try { await addDoc(collection(db, "boxes", S.boxId, "posts"), { uid: me.uid, nick: profile.nick, cat: S.dcat, text, likes: [], cc: 0, at: serverTimestamp() }); S.draft = ""; toast("글을 올렸어요"); render(); }
+    catch (x) { toast("올리지 못했어요 · " + errText(x)); btn.disabled = false; }
+  };
+  document.querySelectorAll("[data-like]").forEach(x => x.onclick = async () => {
+    const p = S.posts.find(q => q.id === x.dataset.like), on = (p.likes || []).includes(me.uid);
+    try { await updateDoc(doc(db, "boxes", S.boxId, "posts", p.id), { likes: on ? arrayRemove(me.uid) : arrayUnion(me.uid) }); } catch (e) { toast(errText(e)); }
+  });
+  document.querySelectorAll("[data-open]").forEach(x => x.onclick = () => { if (S.openPost === x.dataset.open) { closePost(); render(); } else openPost(x.dataset.open); });
+  document.querySelectorAll("[data-del]").forEach(x => x.onclick = () => {
+    dialog("글 삭제", `<div class="f"><p style="margin:0">이 글을 삭제할까요? 되돌릴 수 없어요.</p><button class="btn" id="delok">삭제</button></div>`);
+    $("#delok").onclick = async () => { try { if (S.openPost === x.dataset.del) closePost(); await deleteDoc(doc(db, "boxes", S.boxId, "posts", x.dataset.del)); $("#dlg").close(); toast("삭제했어요"); } catch (e) { toast(errText(e)); } };
+  });
+  document.querySelectorAll("[data-cdel]").forEach(x => x.onclick = async () => {
+    try { await deleteDoc(doc(db, "boxes", S.boxId, "posts", S.openPost, "comments", x.dataset.cdel)); await updateDoc(doc(db, "boxes", S.boxId, "posts", S.openPost), { cc: increment(-1) }); } catch (e) { toast(errText(e)); }
+  });
+  const cf = $("#cf");
+  if (cf) {
+    $("#cin").oninput = e => S.cdraft = e.target.value;
+    cf.onsubmit = async e => {
+      e.preventDefault(); const text = S.cdraft.trim(); if (!text) return; const pid = S.openPost;
+      try { await addDoc(collection(db, "boxes", S.boxId, "posts", pid, "comments"), { uid: me.uid, nick: profile.nick, text, at: serverTimestamp() }); await updateDoc(doc(db, "boxes", S.boxId, "posts", pid), { cc: increment(1) }); S.cdraft = ""; render(); }
+      catch (x) { toast("댓글을 달지 못했어요 · " + errText(x)); }
+    };
+  }
+  if (active) { const el = document.getElementById(active); if (el) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
 }
 
 /* ---------- AI 데일리 와드 (Firebase AI Logic → Gemini) ---------- */

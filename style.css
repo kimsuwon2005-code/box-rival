@@ -108,3 +108,20 @@ dialog::backdrop{background:#000b}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 .link{background:none;border:0;color:var(--mut);text-decoration:underline;font-size:14px;min-height:40px;padding:0}
 .ok-msg{color:#0f9d6b}
+/* 박스 커뮤니티 */
+.feed{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.post{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px}
+.post.mine{border-color:light-dark(#f3c4c0,#4a2220)}
+.ph{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center}
+.ph .who b{display:block}.ph .who small{font-size:12px;color:var(--mut)}
+.pdel,.cdel{border:0;background:none;color:var(--mut);font-size:13px;min-height:36px;padding:0 6px;text-decoration:underline}
+.pt{white-space:pre-wrap;margin:12px 0 10px;font-size:16px;overflow-wrap:anywhere}
+.pa{display:flex;gap:8px}
+.pa button{border:1px solid var(--line);background:var(--bg);border-radius:999px;min-height:38px;padding:0 14px;font-size:14px;font-weight:700;color:var(--ink)}
+.pa button[aria-pressed=true]{color:var(--red);border-color:var(--red)}
+.cm{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.cm ul{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px;font-size:15px}
+.cm li{overflow-wrap:anywhere}.cm small{color:var(--mut);font-size:12px}
+.cf{display:flex;gap:8px}.cf input{min-height:44px}.cf .btn{min-height:44px;padding:0 16px;flex:none}
+#pf2 textarea{min-height:90px}
+#pf2 .flt{flex-wrap:wrap}
